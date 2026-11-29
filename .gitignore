@@ -32,3 +32,5 @@ evaluation/results.csv
 
 # PostgreSQL data volume (if mounted locally)
 pgdata/
+
+evaluation/repair_results.csv
