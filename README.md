@@ -6,6 +6,8 @@ PostgreSQL, checks it, runs it, repairs it if it fails, and answers in a sentenc
 > *How well can an LLM, orchestrated with LangGraph, translate natural-language
 > questions into correct SQL over a relational database, and recover from its own errors?*
 
+![CineQuery landing page: a prompt box with example questions](docs/screenshot-home.png)
+
 ## How it works
 
 ![CineQuery agent flow: analyze, schema, generate SQL, then a self-repair loop of validate, execute and repair, then interpret. Questions that are not about movies go from generate SQL straight to interpret.](docs/agent-flow.png)
