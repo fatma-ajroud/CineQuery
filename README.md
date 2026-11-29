@@ -8,17 +8,7 @@ PostgreSQL, checks it, runs it, repairs it if it fails, and answers in a sentenc
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[analyze] --> B[schema] --> C[generate SQL] --> D{validate}
-    D -- valid --> E{execute}
-    D -- invalid --> R[repair]
-    E -- error --> R
-    R --> D
-    E -- rows --> F[interpret]
-    D -. retries used up .-> F
-    E -. retries used up .-> F
-```
+![CineQuery agent flow: analyze, schema, generate SQL, then a self-repair loop of validate, execute and repair, then interpret](docs/agent-flow.png)
 
 1. **schema**: reads the live table and column list from PostgreSQL.
 2. **generate SQL**: the LLM gets the schema, the table relationships and four worked examples.
@@ -99,13 +89,14 @@ ruff check .
 ## Project layout
 
 ```
-app/          Streamlit chat UI
+app/          Streamlit UI: streamlit_app.py (logic), style.css (look)
+.streamlit/   dark theme for the UI
 agent/        LangGraph workflow: graph.py, state.py, nodes/ (one file per step)
 llm/          OpenRouter client, prompts, SQL generation and repair
 database/     schema.sql, seed.sql (50 movies), ER overview
 evaluation/   questions.json, evaluate.py
 tests/        pytest suite
-docs/         ARCHITECTURE.md (design decisions, limitations)
+docs/         ARCHITECTURE.md (design decisions, limitations), agent-flow.svg/.png (diagram)
 config.py, db.py, docker-compose.yml, .env.example
 ```
 
