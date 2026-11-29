@@ -1,33 +1,23 @@
+"""Streamlit chat UI for CineQuery.
+
+Run with:  streamlit run app/streamlit_app.py
+
+Each question is answered with a sentence, the SQL that produced it (in an
+expander) and the result rows as a table.
 """
-Streamlit front-end for the Text-to-SQL Movie Database agent.
-
-Run with:
-    streamlit run app/streamlit_app.py
-
-For each question the UI shows, in order:
-    1. the user's natural-language question
-    2. the SQL generated (and executed) by the agent
-    3. the raw execution result (as a table)
-    4. the final natural-language answer
-
-The UI is decoupled from the agent implementation via `agent.graph.run_agent`,
-so it works today against the placeholder mock agent and will work unchanged
-once Member 2/3 wire in the real LangChain + LangGraph pipeline.
-"""
-
 import sys
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-# Make the project root importable when Streamlit runs this file directly.
+# Streamlit runs this file as a script, so add the project root for the imports below.
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
-from agent.graph import _credentials_available, run_agent  # noqa: E402
+from agent.graph import credentials_configured, run_agent  # noqa: E402
 
 st.set_page_config(
-    page_title="Movie DB — Ask in Plain English",
+    page_title="CineQuery",
     page_icon="🎬",
     layout="centered",
 )
@@ -49,17 +39,18 @@ def render_turn(turn: dict) -> None:
 
     with st.chat_message("assistant"):
         if turn.get("error"):
-            st.error(f"The query failed after {turn['attempts']} attempt(s): {turn['error']}")
+            st.error(f"Could not answer after {turn['repairs']} repair attempt(s): {turn['error']}")
             return
 
         st.markdown(turn["answer"])
 
-        with st.expander(f"Generated SQL ({turn['attempts']} attempt(s))", expanded=False):
+        label = "Generated SQL" + (f" (repaired {turn['repairs']}x)" if turn["repairs"] else "")
+        with st.expander(label, expanded=False):
             st.code(turn["sql"], language="sql")
 
         if turn["rows"]:
             df = pd.DataFrame(turn["rows"], columns=turn["columns"])
-            st.dataframe(df, use_container_width=True, hide_index=True)
+            st.dataframe(df, width="stretch", hide_index=True)
 
 
 def ask(question: str) -> None:
@@ -73,7 +64,7 @@ def ask(question: str) -> None:
             "columns": result["columns"],
             "rows": result["rows"],
             "answer": result["answer"],
-            "attempts": result["attempts"],
+            "repairs": result["repairs"],
             "error": result["error"],
         }
     )
@@ -81,7 +72,7 @@ def ask(question: str) -> None:
 
 # --- Sidebar -----------------------------------------------------------
 with st.sidebar:
-    st.header("🎬 Movie Text-to-SQL")
+    st.header("🎬 CineQuery")
     st.caption(
         "Ask questions in plain English. The agent generates SQL, "
         "runs it against PostgreSQL, and explains the result."
@@ -89,22 +80,21 @@ with st.sidebar:
 
     st.subheader("Try an example")
     for example in EXAMPLE_QUESTIONS:
-        if st.button(example, use_container_width=True, key=f"ex_{example}"):
+        if st.button(example, width="stretch", key=f"ex_{example}"):
             ask(example)
 
     st.divider()
-    if st.button("Clear conversation", use_container_width=True):
+    if st.button("Clear conversation", width="stretch"):
         st.session_state.history = []
         st.rerun()
 
     st.divider()
-    if _credentials_available():
-        st.success("Real agent active — LangGraph + Postgres", icon="✅")
+    if credentials_configured():
+        st.success("OpenRouter key and database URL are set", icon="✅")
     else:
         st.warning(
-            "Running on the mock agent (no OPENROUTER_API_KEY / "
-            "DATABASE_URL detected). See README.md to switch on "
-            "the real LangGraph pipeline.",
+            "No OPENROUTER_API_KEY found. Copy .env.example to .env and add your key "
+            "(see README).",
             icon="⚠️",
         )
 

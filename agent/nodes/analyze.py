@@ -1,9 +1,7 @@
-"""Node 1 - Question Analysis.
+"""Node 1 - Question analysis.
 
-Receives the user's natural-language question and determines what information
-is being requested. For the first implementation this is a light pass-through
-(the whole schema is given to the generator anyway). It's a place to add
-intent detection or question classification later.
+Currently only trims whitespace. It is the place to add intent detection, for
+example refusing questions that are not about movies.
 """
 from __future__ import annotations
 
@@ -11,6 +9,4 @@ from agent.state import AgentState
 
 
 def analyze_node(state: AgentState) -> AgentState:
-    question = state["question"].strip()
-    # TODO(Member 3): optionally classify difficulty/intent, extract entities.
-    return {"question": question}
+    return {"question": state["question"].strip()}

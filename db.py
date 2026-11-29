@@ -1,8 +1,4 @@
-"""SQLAlchemy database access + schema introspection.
-
-Shared by the schema-retrieval node (reads the schema for the prompt) and the
-execution node (runs the validated SELECT).
-"""
+"""Database access: SQLAlchemy engine, schema introspection, read-only query execution."""
 from __future__ import annotations
 
 from typing import Any
@@ -16,18 +12,19 @@ _engine: Engine | None = None
 
 
 def get_engine() -> Engine:
-    """Lazily create and cache the SQLAlchemy engine."""
+    """Create the engine once and reuse it."""
     global _engine
     if _engine is None:
-        _engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
+        _engine = create_engine(
+            settings.DATABASE_URL,
+            pool_pre_ping=True,
+            connect_args={"options": f"-c statement_timeout={settings.QUERY_TIMEOUT_MS}"},
+        )
     return _engine
 
 
 def get_schema_text() -> str:
-    """Return a compact textual schema (tables + columns + types) for prompts.
-
-    Introspects the live database so the prompt always matches reality.
-    """
+    """Compact `table(column type, ...)` description of the live schema, for prompts."""
     inspector = inspect(get_engine())
     lines: list[str] = []
     for table in inspector.get_table_names(schema="public"):
@@ -38,11 +35,11 @@ def get_schema_text() -> str:
 
 
 def run_query(sql: str) -> list[dict[str, Any]]:
-    """Execute a read-only SQL query and return rows as dicts.
+    """Run `sql` in a read-only transaction and return the rows as dicts.
 
-    Raises whatever SQLAlchemy/psycopg2 raises on error; the execute node
-    catches it and routes to the repair node.
+    Read-only is enforced by PostgreSQL itself, so it holds even if the SQL
+    validator misses something (e.g. `SELECT nextval(...)` or `SELECT ... INTO`).
     """
-    with get_engine().connect() as conn:
+    with get_engine().connect().execution_options(postgresql_readonly=True) as conn:
         result = conn.execute(text(sql))
         return [dict(row) for row in result.mappings().all()]

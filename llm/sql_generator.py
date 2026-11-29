@@ -1,8 +1,4 @@
-"""SQL generation and repair chains built on the OpenRouter LLM.
-
-Member 2 (LLM & LangChain) owns this file. These functions are called by the
-LangGraph nodes (Member 3).
-"""
+"""LLM calls used by the graph nodes: generate SQL, repair SQL, phrase the answer."""
 from __future__ import annotations
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -66,7 +62,7 @@ def repair_sql(question: str, schema: str, generated_sql: str, error: str) -> st
 
 
 def format_answer(question: str, rows: list[dict]) -> str:
-    """Turn result rows into a natural-language answer (Node 7)."""
+    """Turn result rows into a natural-language answer."""
     llm = get_llm(temperature=0.2)
     messages = [
         HumanMessage(

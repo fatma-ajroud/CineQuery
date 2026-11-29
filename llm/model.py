@@ -1,8 +1,7 @@
-"""OpenRouter LLM client (via the OpenAI-compatible endpoint).
+"""OpenRouter LLM client.
 
-Member 2 (LLM & LangChain) owns this file. OpenRouter exposes an
-OpenAI-compatible API, so we use `ChatOpenAI` from langchain-openai and point
-its base_url at OpenRouter.
+OpenRouter exposes an OpenAI-compatible API, so `ChatOpenAI` from
+langchain-openai is pointed at its base URL.
 """
 from __future__ import annotations
 
@@ -14,9 +13,8 @@ from config import settings
 def get_llm(temperature: float = 0.0, model: str | None = None) -> ChatOpenAI:
     """Return a configured chat model.
 
-    Temperature defaults to 0 for deterministic SQL generation.
-    Pass `model` to override the default (useful for the model-comparison
-    experiment in section 13 of the project doc).
+    Temperature defaults to 0 for deterministic SQL generation. Pass `model`
+    to override `LLM_MODEL`, e.g. to compare models on the same prompts.
     """
     return ChatOpenAI(
         model=model or settings.LLM_MODEL,

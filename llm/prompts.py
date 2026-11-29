@@ -1,7 +1,6 @@
-"""Prompt templates for SQL generation, repair, and answer formatting.
+"""Prompt templates for SQL generation, repair and answer formatting.
 
-Member 2 (LLM & LangChain) owns and iterates on these. Keep prompts here so
-the model-comparison experiment uses identical prompts across models.
+Kept in one place so every model is compared on identical prompts.
 """
 from __future__ import annotations
 
