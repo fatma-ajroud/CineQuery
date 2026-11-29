@@ -1,10 +1,12 @@
-"""Streamlit chat UI for CineQuery.
+"""Streamlit UI for CineQuery.
 
-Run with:  streamlit run app/streamlit_app.py
+Run from the repo root:  streamlit run app/streamlit_app.py
 
-Each question is answered with a sentence, the SQL that produced it (in an
-expander) and the result rows as a table.
+An empty page shows the search box and example questions. Each answer is a sentence,
+the SQL that produced it (in an expander) and the result rows as a table.
+The look lives in app/style.css and .streamlit/config.toml.
 """
+import html
 import sys
 from pathlib import Path
 
@@ -16,15 +18,15 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from agent.graph import credentials_configured, run_agent  # noqa: E402
 
-st.set_page_config(
-    page_title="CineQuery",
-    page_icon="🎬",
-    layout="centered",
+st.set_page_config(page_title="CineQuery", page_icon="🎬", layout="centered")
+st.markdown(
+    "<style>" + (Path(__file__).parent / "style.css").read_text(encoding="utf-8") + "</style>",
+    unsafe_allow_html=True,
 )
 
 EXAMPLE_QUESTIONS = [
     "How many movies are in the database?",
-    "Which directors have the highest average movie rating?",
+    "Who are the highest-rated directors?",
     "Which actors appeared in Inception?",
     "Which genres have an average rating above 8?",
 ]
@@ -33,13 +35,15 @@ if "history" not in st.session_state:
     st.session_state.history = []  # list of dicts: question/sql/columns/rows/answer/error
 
 
-def render_turn(turn: dict) -> None:
-    with st.chat_message("user"):
-        st.markdown(turn["question"])
-
-    with st.chat_message("assistant"):
+def render_turn(index: int, turn: dict) -> None:
+    st.markdown(
+        f'<div class="qrow"><span class="q">{html.escape(turn["question"])}</span></div>',
+        unsafe_allow_html=True,
+    )
+    with st.container(key=f"turn-{index}"):
         if turn.get("error"):
-            st.error(f"Could not answer after {turn['repairs']} repair attempt(s): {turn['error']}")
+            after = f" after {turn['repairs']} repair attempt(s)" if turn["repairs"] else ""
+            st.error(f"Could not answer{after}: {turn['error']}")
             return
 
         st.markdown(turn["answer"])
@@ -54,7 +58,7 @@ def render_turn(turn: dict) -> None:
 
 
 def ask(question: str) -> None:
-    with st.spinner("Thinking through the schema and generating SQL..."):
+    with st.spinner("Writing and checking the SQL..."):
         result = run_agent(question)
 
     st.session_state.history.append(
@@ -70,41 +74,50 @@ def ask(question: str) -> None:
     )
 
 
-# --- Sidebar -----------------------------------------------------------
-with st.sidebar:
-    st.header("🎬 CineQuery")
-    st.caption(
-        "Ask questions in plain English. The agent generates SQL, "
-        "runs it against PostgreSQL, and explains the result."
+def show_hero() -> str | None:
+    """The empty-state page: title and example questions. Returns a clicked example."""
+    st.markdown(
+        '<div class="hero">'
+        '<p class="eyebrow">CineQuery</p>'
+        "<h1>Ask anything about<br><span>your movie database</span></h1>"
+        '<p class="sub">Ask in plain English. The agent writes the SQL, checks it '
+        "and runs it read-only.</p>"
+        "</div>",
+        unsafe_allow_html=True,
     )
+    picked = None
+    columns = st.columns(2)
+    for i, example in enumerate(EXAMPLE_QUESTIONS):
+        if columns[i % 2].button(example, key=f"example-{i}", width="stretch"):
+            picked = example
+    return picked
 
-    st.subheader("Try an example")
-    for example in EXAMPLE_QUESTIONS:
-        if st.button(example, width="stretch", key=f"ex_{example}"):
-            ask(example)
 
-    st.divider()
-    if st.button("Clear conversation", width="stretch"):
+def show_header() -> None:
+    left, right = st.columns([4, 1], vertical_alignment="center")
+    left.markdown('<p class="wordmark">CINEQUERY</p>', unsafe_allow_html=True)
+    if right.button("New chat", key="clear"):
         st.session_state.history = []
         st.rerun()
 
-    st.divider()
-    if credentials_configured():
-        st.success("OpenRouter key and database URL are set", icon="✅")
-    else:
-        st.warning(
-            "No OPENROUTER_API_KEY found. Copy .env.example to .env and add your key "
-            "(see README).",
-            icon="⚠️",
-        )
 
-# --- Main chat area ------------------------------------------------------
-st.title("Ask your movie database anything")
+# --- Page ----------------------------------------------------------------------
+typed = st.chat_input("Ask about movies, directors, actors, ratings...")
+picked = None
 
-for turn in st.session_state.history:
-    render_turn(turn)
+if not credentials_configured():
+    st.warning(
+        "No OPENROUTER_API_KEY found. Copy .env.example to .env and add your key (see README).",
+        icon="⚠️",
+    )
 
-question = st.chat_input("e.g. Which director has directed more than three movies?")
-if question:
+if st.session_state.history:
+    show_header()
+    for i, turn in enumerate(st.session_state.history):
+        render_turn(i, turn)
+else:
+    picked = show_hero()
+
+if question := typed or picked:
     ask(question)
     st.rerun()

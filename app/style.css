@@ -1,0 +1,158 @@
+/* CineQuery look: dark, cinematic, light type, gradient glow on the search box.
+   The Outfit font is fetched from Google Fonts; offline it falls back to the system font. */
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500&display=swap");
+
+:root {
+  --bg: #08080c;
+  --text: #ececf4;
+  --muted: #8d8da3;
+  --line: rgba(255, 255, 255, 0.10);
+  --glass: rgba(255, 255, 255, 0.04);
+  --blue: #6d7cff;
+  --violet: #b06bff;
+  --orange: #ff8a4c;
+  --font: "Outfit", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* ---- page: deep background, colour glows and faint orbit rings ------------- */
+.stApp {
+  color: var(--text);
+  background:
+    radial-gradient(900px 520px at 50% -8%, rgba(109, 124, 255, 0.20), transparent 65%),
+    radial-gradient(700px 420px at 94% 106%, rgba(255, 138, 76, 0.13), transparent 65%),
+    radial-gradient(600px 400px at 4% 82%, rgba(176, 107, 255, 0.10), transparent 65%),
+    var(--bg);
+}
+.stApp::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1700' height='1700' viewBox='0 0 1700 1700' fill='none' stroke='white' stroke-opacity='0.055'%3E%3Ccircle cx='850' cy='850' r='260'/%3E%3Ccircle cx='850' cy='850' r='430'/%3E%3Ccircle cx='850' cy='850' r='610'/%3E%3Ccircle cx='850' cy='850' r='800'/%3E%3C/svg%3E") center 28% / 1700px no-repeat;
+}
+.stApp, .stApp p, .stApp h1, .stApp h2, .stApp h3, .stApp label, .stApp button,
+.stApp textarea, .stApp [data-testid="stMarkdownContainer"] {
+  font-family: var(--font);
+}
+
+/* quiet the default Streamlit chrome */
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stToolbar"], [data-testid="stDecoration"], footer { display: none; }
+.block-container { position: relative; z-index: 1; max-width: 860px; padding-top: 2.2rem; }
+
+/* ---- hero (empty state) ----------------------------------------------------- */
+.stApp .hero { text-align: center; padding: 8vh 0 2.6rem; }
+.stApp .hero .eyebrow {
+  margin: 0 0 1.6rem;
+  font-size: 0.78rem;
+  font-weight: 400;
+  letter-spacing: 0.55em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.stApp .hero h1 {
+  margin: 0;
+  padding: 0;
+  font-size: clamp(2.2rem, 6vw, 3.8rem);
+  font-weight: 200;
+  line-height: 1.14;
+  letter-spacing: -0.01em;
+  color: #a6a6bd;
+}
+.stApp .hero h1 span {
+  font-weight: 300;
+  background: linear-gradient(90deg, #ffffff 0%, #dcd8ff 55%, #ffc4a3 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.stApp .hero .sub {
+  margin: 1.5rem auto 0;
+  max-width: 34rem;
+  font-size: 1.02rem;
+  font-weight: 300;
+  color: var(--muted);
+}
+
+/* ---- compact header (after the first question) ------------------------------ */
+.stApp .wordmark {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.5em;
+  color: var(--muted);
+}
+.st-key-clear { margin-left: auto; }
+.st-key-clear button { min-height: 0; padding: 0.15rem 0.9rem; font-size: 0.85rem; }
+
+/* ---- buttons: example chips and "New chat" ---------------------------------- */
+.stApp .stButton > button {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: #cfcfe0;
+  font-weight: 300;
+  padding: 0.6rem 1.2rem;
+  transition: border-color 0.2s, box-shadow 0.2s, color 0.2s, background 0.2s;
+}
+.stApp .stButton > button p { white-space: normal; line-height: 1.3; }
+.stApp .stButton > button:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(176, 107, 255, 0.65);
+  color: #ffffff;
+  box-shadow: 0 0 26px rgba(109, 124, 255, 0.28);
+}
+
+/* ---- conversation ----------------------------------------------------------- */
+.stApp .qrow { text-align: right; margin: 1.6rem 0 0.9rem; }
+.stApp .q {
+  display: inline-block;
+  max-width: 85%;
+  padding: 0.55rem 1.15rem;
+  text-align: left;
+  font-weight: 300;
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(109, 124, 255, 0.28), rgba(176, 107, 255, 0.22));
+  border: 1px solid rgba(139, 124, 255, 0.35);
+  border-radius: 1.2rem 1.2rem 0.3rem 1.2rem;
+}
+[class*="st-key-turn-"] [data-testid="stMarkdownContainer"] p {
+  font-size: 1.12rem;
+  font-weight: 300;
+  line-height: 1.6;
+}
+[data-testid="stExpander"] {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+}
+[data-testid="stExpander"] summary [data-testid="stMarkdownContainer"] p {
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 300;
+}
+[data-testid="stDataFrame"] {
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  overflow: hidden;
+}
+[data-testid="stAlert"] { border-radius: 0.9rem; }
+
+/* ---- search box: gradient edge with a soft glow ------------------------------ */
+[data-testid="stBottom"], [data-testid="stBottom"] > div {
+  background: linear-gradient(to top, rgba(8, 8, 12, 0.8), rgba(8, 8, 12, 0.5) 55%, transparent);
+}
+[data-testid="stChatInput"] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+[data-testid="stChatInput"] > div {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background:
+    linear-gradient(#0f0f17, #0f0f17) padding-box,
+    linear-gradient(90deg, var(--blue), var(--violet), var(--orange)) border-box;
+  box-shadow: 0 0 46px rgba(109, 124, 255, 0.26), 0 0 70px rgba(255, 138, 76, 0.14);
+}
+[data-testid="stChatInput"] textarea { font-weight: 300; color: var(--text); }
