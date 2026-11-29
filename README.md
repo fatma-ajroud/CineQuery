@@ -51,17 +51,32 @@ python -m agent.graph "Which directors have directed more than three movies?"   
 9 complex), each with a gold SQL query.
 
 ```bash
-python -m evaluation.evaluate            # add --limit 5 for a quick trial
+python -m evaluation.evaluate             # add --limit 5 for a quick trial
+python -m evaluation.evaluate --rescore   # re-score the saved results.csv, no LLM calls
 ```
 
 The gold query is executed on the live database and its rows are compared with the rows
 of the agent's SQL: same rows, ignoring order, column names and number formatting. Extra
-or missing rows or columns count as wrong. LLM outages are reported separately and are
-not counted against the model. The report, with accuracy, a 95% confidence interval,
-the effect of the repair loop and latency, is written to `evaluation/RESULTS.md`.
+or missing rows or columns count as wrong, and each wrong result is labelled by why it
+differs. LLM outages are reported separately and are not counted against the model. The
+report is written to `evaluation/RESULTS.md`.
 
 A full run needs at least 38 LLM requests. OpenRouter's free tier has been limited to
 50 requests per day (more with credit), so check the current limit before a full run.
+
+**Latest run** (`nvidia/nemotron-3-ultra-550b-a55b:free`, 2026-11-29, one run):
+
+| Metric | Result |
+|---|---|
+| Execution accuracy | **33/38 (87%)**, 95% CI 73-94% |
+| SQL executed without error | 38/38 |
+| Repair loop | not triggered: every query ran on the first attempt |
+| Latency (SQL pipeline, no answer phrasing) | mean 6.1 s, p95 11.5 s |
+
+All five misses return the right movies, directors or genres but a different set of
+columns: four add one (for example `runtime`), one leaves out the movie count that the
+gold query also returns. Scoring is strict on purpose, so they count as wrong. Details
+and the generated SQL are in [`evaluation/RESULTS.md`](evaluation/RESULTS.md).
 
 ## Tests
 
@@ -101,4 +116,6 @@ config.py, db.py, docker-compose.yml, .env.example
 - The `analyze` step only trims the question. Refusing questions that are not about movies
   is not implemented.
 - Validation is a first filter. The database connection being read-only is the real guarantee.
-- 38 questions give wide confidence intervals; small differences between models are not significant.
+- 38 questions and a single run give wide confidence intervals; small differences between
+  models are not significant. The repair loop is tested with a fake LLM, but this run never
+  needed it, so its benefit on the real model is not measured yet.
