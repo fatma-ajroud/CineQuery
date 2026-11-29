@@ -156,3 +156,14 @@
   box-shadow: 0 0 46px rgba(109, 124, 255, 0.26), 0 0 70px rgba(255, 138, 76, 0.14);
 }
 [data-testid="stChatInput"] textarea { font-weight: 300; color: var(--text); }
+
+/* A refusal is a calm note, not an error: violet edge, no red. */
+.stApp .refusal {
+  border: 1px solid rgba(176, 107, 255, 0.35);
+  border-left: 3px solid #b06bff;
+  background: rgba(176, 107, 255, 0.08);
+  border-radius: 12px;
+  padding: 0.85rem 1.1rem;
+  color: #d9d4f2;
+  line-height: 1.55;
+}

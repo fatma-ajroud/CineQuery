@@ -1,12 +1,15 @@
 """LLM calls used by the graph nodes: generate SQL, repair SQL, phrase the answer."""
 from __future__ import annotations
 
+import re
+
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from llm.model import get_llm
 from llm.prompts import (
     ANSWER_PROMPT,
     FEW_SHOT_EXAMPLES,
+    OUT_OF_SCOPE,
     RELATIONSHIPS,
     SQL_GENERATION_PROMPT,
     SQL_REPAIR_PROMPT,
@@ -25,8 +28,13 @@ def _clean_sql(text: str) -> str:
     return text.strip().rstrip(";").strip()
 
 
+def is_out_of_scope(text: str) -> bool:
+    """True if the model refused instead of writing SQL (tolerates case, spaces, trailing text)."""
+    return re.sub(r"[\s-]+", "_", text.strip().upper()).startswith(OUT_OF_SCOPE)
+
+
 def generate_sql(question: str, schema: str) -> str:
-    """Generate an initial SQL query from a question + schema."""
+    """Generate an initial SQL query from a question + schema (or the OUT_OF_SCOPE token)."""
     llm = get_llm()
     messages = [
         SystemMessage(content=SQL_SYSTEM_PROMPT),

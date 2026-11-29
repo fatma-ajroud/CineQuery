@@ -1,6 +1,8 @@
 """LangGraph workflow for the Text-to-SQL agent.
 
-    analyze -> schema -> generate_sql -> validate
+    analyze -> schema -> generate_sql
+        generate_sql -- out of scope --> interpret (refusal, nothing is run)
+        generate_sql -- otherwise -->    validate
         validate  -- valid -->    execute
         validate  -- invalid -->  repair (retries left) or interpret (give up)
         execute   -- success -->  interpret
@@ -27,6 +29,10 @@ def _retries_left(state: AgentState) -> bool:
     return state.get("retry_count", 0) < settings.MAX_SQL_REPAIR_RETRIES
 
 
+def _after_generate(state: AgentState) -> str:
+    return "interpret" if state.get("out_of_scope") else "validate"
+
+
 def _after_validate(state: AgentState) -> str:
     if state.get("validation_result"):
         return "execute"
@@ -39,8 +45,12 @@ def _after_execute(state: AgentState) -> str:
     return "repair" if _retries_left(state) else "interpret"
 
 
-def build_graph():
-    """Compile the workflow."""
+def build_graph(start: str = "analyze"):
+    """Compile the workflow.
+
+    `start` is the first node to run. The default runs everything; the repair benchmark
+    starts at "validate" with a query that is already written (and broken).
+    """
     g = StateGraph(AgentState)
 
     g.add_node("analyze", analyze_node)
@@ -51,10 +61,12 @@ def build_graph():
     g.add_node("repair", repair_node)
     g.add_node("interpret", interpret_node)
 
-    g.add_edge(START, "analyze")
+    g.add_edge(START, start)
     g.add_edge("analyze", "schema")
     g.add_edge("schema", "generate_sql")
-    g.add_edge("generate_sql", "validate")
+    g.add_conditional_edges(
+        "generate_sql", _after_generate, {"validate": "validate", "interpret": "interpret"}
+    )
     g.add_conditional_edges(
         "validate",
         _after_validate,
@@ -92,7 +104,7 @@ def run_agent(question: str) -> dict:
         state = answer_question(question)
     except Exception as exc:  # noqa: BLE001 - shown in the UI instead of crashing it
         return {"sql": "", "columns": [], "rows": [], "answer": "", "repairs": 0,
-                "error": str(exc)}
+                "error": str(exc), "refused": False}
 
     rows = state.get("query_result") or []
     error = None
@@ -109,6 +121,7 @@ def run_agent(question: str) -> dict:
         "answer": state.get("final_answer", ""),
         "repairs": state.get("retry_count", 0),
         "error": error,
+        "refused": bool(state.get("out_of_scope")),
     }
 
 

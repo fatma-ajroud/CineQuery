@@ -1,15 +1,23 @@
 """Node 7 - Interpretation.
 
 Turns the result rows into a short natural-language answer, or explains why no
-answer could be produced.
+answer could be produced. A refused question gets a fixed message (no LLM call).
 """
 from __future__ import annotations
 
 from agent.state import AgentState
 from llm.sql_generator import format_answer
 
+OUT_OF_SCOPE_MESSAGE = (
+    "I can only answer questions about the movie database: movies, directors, actors, "
+    "genres and ratings. Try rephrasing your question."
+)
+
 
 def interpret_node(state: AgentState) -> AgentState:
+    if state.get("out_of_scope"):
+        return {"final_answer": OUT_OF_SCOPE_MESSAGE}
+
     rows = state.get("query_result")
 
     if rows is None:

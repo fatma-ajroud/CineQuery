@@ -17,6 +17,7 @@ class AgentState(TypedDict, total=False):
     query_result: list[dict[str, Any]] | None  # rows returned by PostgreSQL
     database_error: str | None  # error returned by PostgreSQL
     llm_error: str | None  # set when the LLM call itself failed (key, quota, network)
+    out_of_scope: bool  # True if the model refused: the database cannot answer the question
     retry_count: int  # repair attempts so far
     final_answer: str  # natural-language answer for the user
 
@@ -33,6 +34,7 @@ def new_state(question: str, *, summarize: bool = True) -> AgentState:
         query_result=None,
         database_error=None,
         llm_error=None,
+        out_of_scope=False,
         retry_count=0,
         final_answer="",
     )

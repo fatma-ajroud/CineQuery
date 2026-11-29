@@ -57,3 +57,20 @@ def test_failed_question_shows_the_error(page, monkeypatch):
     at = page.run()
     at.button(key="example-0").click().run()
     assert at.error[0].value == "Could not answer: rate limit"
+
+
+def test_refusal_is_shown_as_a_note_without_sql_or_table(page, monkeypatch):
+    refusal = {
+        "sql": "", "columns": [], "rows": [], "repairs": 0, "error": None, "refused": True,
+        "answer": "I can only answer questions about the movie database <b>sorry</b>.",
+    }
+    monkeypatch.setattr(graph, "run_agent", lambda question: dict(refusal))
+    at = page.run()
+    at.button(key="example-0").click().run()
+    assert not at.exception
+    assert not at.error                 # a refusal is not a failure
+    assert len(at.expander) == 0        # no SQL to show
+    assert len(at.dataframe) == 0
+    notes = [m.value for m in at.markdown if 'class="refusal"' in m.value]
+    assert len(notes) == 1
+    assert "&lt;b&gt;sorry&lt;/b&gt;" in notes[0]  # the text is escaped, not injected as HTML

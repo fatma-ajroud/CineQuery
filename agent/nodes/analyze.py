@@ -1,7 +1,7 @@
 """Node 1 - Question analysis.
 
-Currently only trims whitespace. It is the place to add intent detection, for
-example refusing questions that are not about movies.
+Placeholder: it only trims whitespace. Refusing questions the database cannot answer
+is done by the SQL generation step (see `generate_sql.py`), which costs no extra LLM call.
 """
 from __future__ import annotations
 

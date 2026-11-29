@@ -4,6 +4,7 @@ Run from the repo root:  streamlit run app/streamlit_app.py
 
 An empty page shows the search box and example questions. Each answer is a sentence,
 the SQL that produced it (in an expander) and the result rows as a table.
+Questions that are not about movies get a short note instead (no SQL, no table).
 The look lives in app/style.css and .streamlit/config.toml.
 """
 import html
@@ -32,7 +33,7 @@ EXAMPLE_QUESTIONS = [
 ]
 
 if "history" not in st.session_state:
-    st.session_state.history = []  # list of dicts: question/sql/columns/rows/answer/error
+    st.session_state.history = []  # list of dicts: question/sql/columns/rows/answer/error/refused
 
 
 def render_turn(index: int, turn: dict) -> None:
@@ -44,6 +45,14 @@ def render_turn(index: int, turn: dict) -> None:
         if turn.get("error"):
             after = f" after {turn['repairs']} repair attempt(s)" if turn["repairs"] else ""
             st.error(f"Could not answer{after}: {turn['error']}")
+            return
+
+        if turn.get("refused"):
+            # Not a failure: the question was outside the movie database. No SQL, no table.
+            st.markdown(
+                f'<div class="refusal">{html.escape(turn["answer"])}</div>',
+                unsafe_allow_html=True,
+            )
             return
 
         st.markdown(turn["answer"])
@@ -70,6 +79,7 @@ def ask(question: str) -> None:
             "answer": result["answer"],
             "repairs": result["repairs"],
             "error": result["error"],
+            "refused": result.get("refused", False),
         }
     )
 

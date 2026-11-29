@@ -5,6 +5,7 @@ import pytest
 
 from agent import graph
 from agent.nodes import execute, generate_sql, interpret, repair, schema, validate
+from agent.state import new_state
 from config import settings
 
 GOOD_SQL = "SELECT COUNT(*) AS n FROM movies"
@@ -119,3 +120,50 @@ def test_run_agent_surfaces_the_real_error(fake):
     install(generate=boom, repair_fn=boom)
     result = graph.run_agent("How many movies?")
     assert "401" in result["error"]
+
+
+def test_out_of_scope_question_is_refused_and_nothing_runs(fake):
+    calls, install = fake
+    install(generate=lambda **_: "OUT_OF_SCOPE")
+    state = graph.answer_question("What is the weather in Paris?")
+    assert state["out_of_scope"] is True
+    assert state["final_answer"] == interpret.OUT_OF_SCOPE_MESSAGE
+    assert state["query_result"] is None
+    assert (calls["execute"], calls["repair"], calls["format"]) == (0, 0, 0)
+
+
+def test_a_refusal_is_an_answer_not_an_error(fake):
+    _, install = fake
+    install(generate=lambda **_: "out of scope.")
+    result = graph.run_agent("Write me a poem")
+    assert result["refused"] is True
+    assert result["error"] is None
+    assert (result["sql"], result["rows"]) == ("", [])
+    assert result["answer"] == interpret.OUT_OF_SCOPE_MESSAGE
+
+
+def test_a_normal_question_is_not_refused(fake):
+    result = graph.run_agent("How many movies?")
+    assert result["refused"] is False
+
+
+def test_the_graph_can_start_at_validate_with_a_ready_made_query(fake):
+    calls, install = fake
+    outcomes = iter([RuntimeError('column "year" does not exist'), [{"n": 50}]])
+
+    def run(sql):
+        outcome = next(outcomes)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    install(run=run)
+    state = new_state("How many movies?", summarize=False)
+    state.update(schema="movies(movie_id integer)", generated_sql="SELECT year FROM movies")
+
+    final = graph.build_graph(start="validate").invoke(state)
+
+    assert calls["generate"] == 0          # the broken query was given, not generated
+    assert calls["repair"] == 1
+    assert final["retry_count"] == 1
+    assert final["query_result"] == [{"n": 50}]
