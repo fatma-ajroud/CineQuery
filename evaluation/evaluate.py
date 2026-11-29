@@ -1,6 +1,6 @@
 """Evaluate the agent on evaluation/questions.json.
 
-Run from the repo root:   python -m evaluation.evaluate [--limit N]
+Run from the repo root:   python -m evaluation.evaluate [--limit N | --rescore]
 
 How a question is scored
   The gold SQL (`expected_sql`) is executed on the live database and its rows are
@@ -17,6 +17,13 @@ How a question is scored
   llm_error and system_error say nothing about the model's SQL, so they are
   reported separately and left out of the accuracy figures.
 
+  A wrong_result is labelled by why it differs: "extra column" (the gold columns are
+  all there, plus more), "missing column" (the agent returned only some of them) or
+  "different rows". The label never changes the status or the accuracy.
+
+--rescore re-scores the saved results.csv against the live database without calling
+the LLM (useful after a scoring change, or when the API quota is used up).
+
 Writes evaluation/results.csv (per question, git-ignored) and evaluation/RESULTS.md.
 """
 from __future__ import annotations
@@ -28,6 +35,7 @@ import time
 from collections import Counter
 from datetime import date
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 
 import pandas as pd
@@ -65,6 +73,26 @@ def rows_match(gold: list[dict], predicted: list[dict]) -> bool:
     return Counter(map(_row_key, gold)) == Counter(map(_row_key, predicted))
 
 
+def _projects_onto(wide: list[dict], narrow: list[dict]) -> bool:
+    """True if some choice of columns from `wide` gives exactly the rows of `narrow`."""
+    if not wide or not narrow:
+        return False
+    target = Counter(map(_row_key, narrow))
+    return any(
+        Counter(_row_key({c: row[c] for c in cols}) for row in wide) == target
+        for cols in combinations(wide[0], len(narrow[0]))
+    )
+
+
+def mismatch_type(gold: list[dict], predicted: list[dict]) -> str:
+    """Why a result that does not match differs from the gold result."""
+    if _projects_onto(predicted, gold):
+        return "extra column"
+    if _projects_onto(gold, predicted):
+        return "missing column"
+    return "different rows"
+
+
 def classify(state: dict, gold_rows: list[dict]) -> str:
     rows = state.get("query_result")
     if rows is None:
@@ -98,12 +126,18 @@ def run(limit: int | None = None) -> pd.DataFrame:
         else:
             status = classify(state, gold_rows)
         latency = time.perf_counter() - start
+        mismatch = (
+            mismatch_type(gold_rows, state["query_result"]) if status == "wrong_result" else ""
+        )
 
         records.append({
             "question": item["question"],
             "difficulty": item.get("difficulty"),
             "category": item.get("category"),
             "status": status,
+            "mismatch": mismatch,
+            "model": settings.LLM_MODEL,
+            "date": str(date.today()),
             "retries": state.get("retry_count", 0),
             "latency_s": round(latency, 2),
             "generated_sql": state.get("generated_sql", ""),
@@ -114,6 +148,27 @@ def run(limit: int | None = None) -> pd.DataFrame:
         })
         print(f"[{i:>2}/{len(questions)}] {status:<12} {item['question']}")
     return pd.DataFrame(records)
+
+
+def rescore() -> pd.DataFrame:
+    """Score the saved results.csv again on the live database, without calling the LLM."""
+    df = pd.read_csv(CSV_PATH, keep_default_na=False)
+    gold_sql = {q["question"]: q["expected_sql"]
+                for q in json.loads(QUESTIONS_PATH.read_text(encoding="utf-8"))}
+    df["mismatch"] = ""
+    if "model" not in df:  # results.csv written before the model was recorded
+        print(f"Note: results.csv does not record its model; assuming {settings.LLM_MODEL} "
+              f"and today's date. Check this is the model you ran.")
+        df["model"], df["date"] = settings.LLM_MODEL, str(date.today())
+    for i, row in df.iterrows():
+        if row["status"] not in ("correct", "wrong_result"):
+            continue  # nothing was executed for these, so there is nothing to re-score
+        gold_rows = run_query(gold_sql[row["question"]])
+        rows = run_query(row["generated_sql"])
+        df.loc[i, "status"] = classify({"query_result": rows}, gold_rows)
+        if df.loc[i, "status"] == "wrong_result":
+            df.loc[i, "mismatch"] = mismatch_type(gold_rows, rows)
+    return df
 
 
 # ----------------------------------------------------------------- reporting
@@ -155,12 +210,25 @@ def _group_table(df: pd.DataFrame, column: str) -> list[str]:
     return lines
 
 
+def _wrong_result_row(df: pd.DataFrame) -> list[str]:
+    """One metrics-table row saying why the wrong results differ from the gold results."""
+    wrong = df[df["status"] == "wrong_result"]
+    if wrong.empty:
+        return []
+    kinds = Counter(wrong["mismatch"] if "mismatch" in wrong else [])
+    detail = ", ".join(f"{kind}: {n}" for kind, n in kinds.most_common() if kind)
+    return [f"| Wrong results (ran, but differ from gold) | {len(wrong)}"
+            + (f" ({detail})" if detail else "") + " |"]
+
+
 def report(df: pd.DataFrame) -> str:
     s = summarize(df)
+    model = df["model"].iloc[0] if "model" in df and len(df) else settings.LLM_MODEL
+    day = df["date"].iloc[0] if "date" in df and len(df) else date.today()
     lines = [
         "# Evaluation results",
         "",
-        f"Model `{settings.LLM_MODEL}` · {date.today()} · {s['total']} questions "
+        f"Model `{model}` · {day} · {s['total']} questions "
         f"· max {settings.MAX_SQL_REPAIR_RETRIES} repair attempts",
         "",
     ]
@@ -180,6 +248,7 @@ def report(df: pd.DataFrame) -> str:
             f"| {_frac(s['first_try'], s['scored'])} |",
             f"| Questions rescued by repair | {s['correct'] - s['first_try']} |",
             f"| SQL executed without error | {_frac(s['executed'], s['scored'])} |",
+            *_wrong_result_row(df),
             f"| Not scored (LLM or system error) | {s['not_scored']} |",
             f"| Latency, SQL pipeline only | mean {lat['mean']:.1f}s, median {lat['50%']:.1f}s, "
             f"p95 {lat['95%']:.1f}s |",
@@ -198,16 +267,20 @@ def report(df: pd.DataFrame) -> str:
                   "| Question | Status | Generated SQL or error |", "|---|---|---|"]
         for _, r in failures.iterrows():
             text = (r["generated_sql"] or r["error"]).replace("\n", " ").replace("|", "\\|")
-            lines.append(f"| {r['question']} | {r['status']} | `{text[:120]}` |")
+            status = f"{r['status']} ({r['mismatch']})" if r.get("mismatch") else r["status"]
+            lines.append(f"| {r['question']} | {status} | `{text[:120]}` |")
     return "\n".join(lines) + "\n"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--limit", type=int, help="only run the first N questions")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--limit", type=int, help="only run the first N questions")
+    group.add_argument("--rescore", action="store_true",
+                       help="re-score the saved results.csv without calling the LLM")
     args = parser.parse_args()
 
-    df = run(args.limit)
+    df = rescore() if args.rescore else run(args.limit)
     df.to_csv(CSV_PATH, index=False)
     text = report(df)
     REPORT_PATH.write_text(text, encoding="utf-8", newline="\n")
